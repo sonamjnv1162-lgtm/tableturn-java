@@ -19,7 +19,7 @@ public class TableRepository {
     public TableRepository(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
-
+ 
     /** Every table of a branch, lowest number first. */
     public List<Row> all(long branchId) {
         return jdbc.sql("SELECT no, seats, section, current_seating_id FROM tables WHERE branch_id = ? ORDER BY no")
@@ -29,6 +29,12 @@ public class TableRepository {
     public Optional<Row> one(long branchId, String no) {
         return jdbc.sql("SELECT no, seats, section, current_seating_id FROM tables WHERE branch_id = ? AND no = ?")
                 .params(branchId, no).query(Row.class).optional();
+    }
+
+    /** The seats of the largest table in the branch: no party bigger than this can ever be seated. */
+    public int largest(long branchId) {
+        return jdbc.sql("SELECT MAX(seats) FROM tables WHERE branch_id = ?").param(branchId)
+                .query(Integer.class).single();
     }
 
     public void insert(long branchId, String no, int seats, Section section) {
