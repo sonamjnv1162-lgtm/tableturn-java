@@ -12,9 +12,12 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class PartyRepository {
 
-    /** One party as the screens show it (the phone number is never shown); waitedMinutes is null until seated. */
+    /**
+     * One party as the screens show it (the phone number is never shown); waitedMinutes and the table it sits at are
+     * null until it is seated.
+     */
     public record Row(long id, String name, int covers, String state, int position, Instant joinedAt,
-                      int quotedMinutes, Instant quotedAt, Integer waitedMinutes) {
+                      int quotedMinutes, Instant quotedAt, Integer waitedMinutes, String table) {
     }
 
     private final JdbcClient jdbc;
@@ -40,9 +43,17 @@ public class PartyRepository {
 
     public Optional<Row> find(long branchId, long id) {
         return jdbc.sql("""
-                        SELECT id, name, covers, state, position, joined_at, quoted_minutes, quoted_at, waited_minutes
-                        FROM parties WHERE branch_id = ? AND id = ?""")
+                        SELECT p.id, p.name, p.covers, p.state, p.position, p.joined_at, p.quoted_minutes,
+                               p.quoted_at, p.waited_minutes, t.no AS "table"
+                        FROM parties p
+                        LEFT JOIN seatings s ON s.party_id = p.id
+                        LEFT JOIN tables t ON t.id = s.table_id
+                        WHERE p.branch_id = ? AND p.id = ?""")
                 .params(branchId, id).query(Row.class).optional();
+    }
+
+    public void markSeated(long id) {
+        jdbc.sql("UPDATE parties SET state = 'seated' WHERE id = ?").param(id).update();
     }
 
     /** The real wait, written once when the party is seated. */

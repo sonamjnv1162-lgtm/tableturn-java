@@ -2,7 +2,10 @@ package com.tableturn.table;
 
 import com.tableturn.error.NoSuchBranch;
 import com.tableturn.error.NoSuchTable;
+import com.tableturn.party.PartyIds;
 import com.tableturn.table.TableRepository.Row;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
@@ -11,10 +14,12 @@ public class TableService {
 
     private final BranchRepository branches;
     private final TableRepository tables;
+    private final Clock clock;
 
-    public TableService(BranchRepository branches, TableRepository tables) {
+    public TableService(BranchRepository branches, TableRepository tables, Clock clock) {
         this.branches = branches;
         this.tables = tables;
+        this.clock = clock;
     }
 
     private List<Row> rows(String branch) {
@@ -25,7 +30,7 @@ public class TableService {
     // Step 13.1: the floor, filtered, and the count of free tables
     public FloorView floor(String branch, Section section, TableState state) {
         List<TableView> shown = rows(branch).stream()
-                .map(this::toView)
+                .map(this::view)
                 .filter(t -> section == null || t.section() == section)
                 .filter(t -> state == null || t.state() == state)
                 .toList();
@@ -42,13 +47,20 @@ public class TableService {
         return rows(branch).stream()
                 .filter(r -> r.no().equals(no))
                 .findFirst()
-                .map(this::toView)
+                .map(this::view)
                 .orElseThrow(() -> new NoSuchTable(branch, no));
     }
 
-    // State is worked out from the current seating, never stored.
-    private TableView toView(Row r) {
-        TableState state = r.currentSeatingId() == null ? TableState.free : TableState.seated;
-        return new TableView(r.no(), r.seats(), r.section(), state);
+    /**
+     * Derived on every read: free when no seating is current, seated while one is, with the
+     * minutes the party has sat counted from the clock.
+     */
+    private TableView view(TableRepository.Row row) {
+        if (row.currentSeatingId() == null) {
+            return new TableView(row.no(), row.seats(), row.section(), TableState.free, null, null);
+        }
+        int seatedMinutes = (int) Duration.between(row.seatedAt(), clock.instant()).toMinutes();
+        return new TableView(row.no(), row.seats(), row.section(), TableState.seated, PartyIds.format(row.partyId()),
+                seatedMinutes);
     }
 }
